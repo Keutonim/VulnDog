@@ -6,7 +6,7 @@
 [![Zero Dependencies](https://img.shields.io/badge/runtime%20deps-0-orange)]()
 
 <p align="center">
-  <img src="assets/vulndog.png" alt="VulnDog — passive proxy companion for active vulnerability hunting" width="720">
+  <img src="assets/vulndog.png" alt="VulnDog — passive proxy companion for active vulnerability hunting" width="100%">
 </p>
 
 **VulnDog is a companion for active vulnerability hunting: you send the requests, it tells you which of them look like something worth chasing.**
