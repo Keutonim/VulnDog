@@ -9,54 +9,44 @@
   <img src="assets/vulndog.png" alt="VulnDog — passive proxy companion for active vulnerability hunting" width="100%">
 </p>
 
-**VulnDog is a companion for active vulnerability hunting: you send the requests, it tells you which of them look like something worth chasing.**
+**VulnDog is a passive local proxy for authorized bug hunting: you send the requests, and it flags which ones look worth chasing.**
 
-It runs as a local proxy on your machine, watches the traffic *you* route through
-it, and scores each request against an offline knowledge base of 456k CVE/CWE/exploit
-records. Everything it surfaces is an advisory candidate, never a finding — it flags
-a request as matching a known pattern, and confirming whether that matters is still
-your job. It never issues requests of its own.
+It runs on your machine and watches only the requests you route through it. It scores each request against an offline knowledge base of 456k CVE, CWE, and exploit records, and it never sends requests of its own. Its output is an advisory candidate, never a confirmed finding, so you still decide whether a match matters. It is written in stdlib Python with zero runtime dependencies, uses local Ollama embeddings for semantic matching, makes no cloud calls by default, and is MIT licensed.
 
-Zero dependencies, stdlib Python, local Ollama embeddings for semantic matching,
-no cloud by default, MIT licensed.
-
-> **Status: the capture → analysis pipeline, config v2, scope/SSRF rail,
-> MCP server, AI-provider layer, and the `db` store-management surface are
-> shipped** (`src/vulndog/`), unified behind the `vulndog` console entry
-> (M2.5): the observing proxy, timestamped run folders, redaction-before-persist,
-> the offline matching engine, and `vulndog db build / info / verify` (M3.1)
-> all work today via `vulndog …` (or `python -m vulndog …`). The CI/release
-> workflow scaffolding is in place (M3.3), the docs are finalized (M3.2), and
-> the independent-extension validation is shipped (M3.4 — stranger
-> walkthroughs, re-proven by permanent offline tests): **all milestones
-> M1.1–M3.4 are delivered**. Still planned (see PLAN.md for the milestone
-> table): the first public release — **no store ships in the tree yet** and
-> there are no releases (store distribution awaits the GAP-1 decision).
+> **Status: pre-release, feature-complete.** The observing proxy, the offline matching engine, the scope/SSRF rail, the MCP server and `vulndog db` all work today via `vulndog …` (or `python -m vulndog …`). Not shipped yet: the first release and a prebuilt vulnerability store. Build one with `vulndog db build` (docs/VULNERABILITY-DB.md) or pass `--store`. Milestones: PLAN.md.
 
 ---
 
 ## Why VulnDog
 
-When you are hunting, you fire hundreds of requests at a target and most of them
-are noise — a handful might match something known, and those are the ones you want
-in front of you early rather than on page nine of a proxy history. VulnDog exists
-to close that gap: it watches the traffic you route through its local proxy and
-flags the requests that match patterns in its offline knowledge base of 456k
-CVE/CWE/exploit records, so you can focus on the promising directions instead of
-reading every line by hand.
+**Use it when you are already hunting.** Route your browser, scanner or test rig
+through the local proxy, send the requests you were going to send anyway, and
+read `highlights.md`, the short list of requests that match a known
+CVE/CWE/exploit pattern.
 
-The tool is strictly an observer. It never sends requests of its own, every test
-stays in your hands, and everything it raises is an advisory candidate — a match
-against a known pattern, not a confirmed vulnerability. The knowledge base,
-matching, and the optional embeddings (local Ollama) all run on your machine;
-stdlib Python, zero runtime dependencies.
+```mermaid
+flowchart LR
+    subgraph yourmachine[Your machine: loopback only]
+        H[Hunter / browser / scanner] -->|requests you send| P[VulnDog proxy]
+        P -->|scope + SSRF rail: out-of-scope blocked| T[Target]
+        P -->|redact before persist| S[(events.jsonl spool)]
+        S --> E[Matching engine]
+        KB[(Offline KB: 456k CVE/CWE/exploit records)] --> E
+        O[Ollama embeddings] --> E
+        E -->|advisory candidates, never findings| R[highlights.md / .jsonl]
+        R --> H
+        E -.read-only.-> M[MCP server: vuln_query · highlights · run_status]
+    end
+    M -.-> A[AI agent]
+```
 
-**MCP bonus for agent-driven testing:** if you run an AI agent through tool-calling
-loops (browser automation, scanner batteries), it can query VulnDog over MCP
-(`vuln_query`, `highlights`, `run_status`) to ask which of its own requests matched
-known patterns — a feedback loop that helps the agent lean into promising directions
-instead of fuzzing blind. But the tool is for hunters first; MCP is one interface,
-not the identity.
+Every arrow to the target comes from you. VulnDog only observes and never sends requests of its own. Every test stays in your hands. Each item it raises is an advisory candidate: a match against a known pattern, not a confirmed vulnerability. The knowledge base, the matching and the embeddings (local Ollama) all run on your machine. VulnDog is written in stdlib Python with zero runtime dependencies. No cloud LLM is called anywhere in the pipeline.
+
+**MCP for agent-driven testing:** an AI agent running tool-calling loops
+(browser automation, scanner batteries) can ask VulnDog which of its own
+requests matched known patterns, then follow the promising directions instead of
+fuzzing blind. The tool is for hunters first. MCP is one interface, not the
+identity.
 
 ## How the engine works (hybrid: rules + local embeddings, zero cloud LLM)
 
@@ -202,11 +192,22 @@ docs/RUNS-AND-LOGS.md.
 
 ## Using VulnDog responsibly
 
-VulnDog is a passive monitoring tool for traffic **you are authorized to test**.
-It never sends requests to targets and never modifies traffic. You are responsible
-for complying with the laws and scopes that apply to what you point through the
-proxy. Run directories contain real target hostnames from your traffic — treat
-them as sensitive and never redistribute them.
+> [!IMPORTANT]
+> **Authorized targets only.** VulnDog is a passive monitoring tool for traffic
+> **you are explicitly authorized to test**: your own systems, a pentest
+> engagement, or a bug-bounty program whose scope covers the target. You are
+> responsible for complying with the laws, contracts and program scopes that
+> apply to what you route through the proxy.
+
+- **It never attacks.** VulnDog does not send requests to targets and does not
+  modify traffic. Every request comes from you or your tools.
+- **It never confirms.** A highlight is an advisory candidate, not a finding.
+  Validate it yourself, then report it through the program's responsible
+  disclosure channel.
+- **Treat run folders as sensitive.** They contain real target hostnames from
+  your traffic. Do not commit or redistribute them.
+
+For vulnerabilities in VulnDog itself, see [SECURITY.md](SECURITY.md).
 
 ## Documentation index
 
